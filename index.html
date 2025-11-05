@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Income & Expense — Multi Page + Transfers (Single Storage)</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#7dd3fc; --accent-2:#60a5fa;
+    --glass: rgba(255,255,255,0.03);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; background:
+    radial-gradient(ellipse at 10% 0%, rgba(124,58,237,0.12), transparent 10%),
+    radial-gradient(ellipse at 90% 100%, rgba(59,130,246,0.06), transparent 15%),
+    linear-gradient(180deg, #071024 0%, #071424 100%);
+    color:#e6eef6; padding:28px;
+  }
+  a { color: var(--accent-2); text-decoration:none }
+  .app{
+    max-width:1100px; margin:0 auto; display:grid; gap:18px;
+    grid-template-columns: 360px 1fr;
+  }
+  header{grid-column:1/-1; display:flex; justify-content:space-between; align-items:center;}
+  h1{margin:0;font-size:20px;letter-spacing:0.2px}
+  .sub{color:var(--muted); font-size:13px}
+  .card{
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border:1px solid rgba(255,255,255,0.03);
+    padding:16px; border-radius:12px; box-shadow:0 6px 20px rgba(2,6,23,0.6);
+  }
+
+  /* Left column: navigation + banks + totals + controls */
+  .sidebar{display:flex; flex-direction:column; gap:12px;}
+  .nav { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+  .nav a.btn { text-decoration:none; display:inline-block; padding:8px 10px; border-radius:8px; background:linear-gradient(90deg,var(--accent),var(--accent-2)); color:#032; font-weight:700; }
+  .banks{display:flex; flex-direction:column; gap:8px; max-height:38vh; overflow:auto; padding-right:6px;}
+  .bank{
+    display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px;
+    background:var(--glass); cursor:pointer; transition:all .18s ease;
+    border:1px solid rgba(255,255,255,0.02);
+  }
+  .bank:hover{transform:translateY(-3px)}
+  .bank .dot{width:12px;height:12px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 6px 18px rgba(96,165,250,0.12)}
+  .bank .meta{flex:1; overflow:hidden}
+  .bank .meta .name{font-weight:600; font-size:14px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
+  .bank .meta .bal{color:var(--muted); font-size:12px}
+  .bank.selected{outline:2px solid rgba(96,165,250,0.12); background:linear-gradient(180deg, rgba(12,18,30,0.6), rgba(8,12,22,0.4))}
+
+  .totals{display:flex; gap:10px;}
+  .tot-box{flex:1; padding:12px; border-radius:10px; background:linear-gradient(90deg, rgba(255,255,255,0.015), transparent); text-align:center}
+  .tot-box .big{font-weight:700; font-size:18px}
+  .tot-box .label{font-size:12px; color:var(--muted)}
+
+  .controls{display:flex; gap:8px; flex-wrap:wrap;}
+  .btn{
+    background:linear-gradient(90deg,var(--accent),var(--accent-2));
+    border:none; padding:10px 12px; color:#032; font-weight:700; border-radius:10px; cursor:pointer;
+    box-shadow:0 6px 20px rgba(96,165,250,0.12);
+  }
+  .btn.ghost{background:transparent; border:1px solid rgba(255,255,255,0.06); color:var(--accent-2); box-shadow:none}
+  .btn.warn{background:linear-gradient(90deg,#fb923c,#f97316); color:#fff}
+
+  /* Right column: view area */
+  .main{display:flex; flex-direction:column; gap:12px}
+  .view { display:none }
+  .view.active { display:block }
+  form.grid{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+  label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px}
+  input,select,textarea{
+    width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.03);
+    background:transparent; color:inherit; outline:none;
+  }
+  .type-toggle{display:flex; gap:8px}
+  .pill{padding:8px 10px; border-radius:999px; cursor:pointer; border:1px solid rgba(255,255,255,0.03); font-weight:700}
+  .pill.income{background:linear-gradient(90deg,#10b981,#34d399); color:#021a14}
+  .pill.expense{background:linear-gradient(90deg,#ef4444,#fb7185); color:#2b0202}
+  .pill.transfer{background:linear-gradient(90deg,#f59e0b,#f97316); color:#201200}
+  .row{display:flex; gap:8px}
+  .table-wrap{overflow:auto; max-height:55vh}
+  table{width:100%; border-collapse:collapse; margin-top:6px}
+  th,td{padding:10px; text-align:left; border-bottom:1px dashed rgba(255,255,255,0.02); font-size:13px}
+  th{color:var(--muted); font-weight:600; font-size:12px}
+  .small{font-size:12px; color:var(--muted)}
+
+  .actions{display:flex; gap:6px}
+  .action-btn{padding:6px 8px; border-radius:8px; border:none; cursor:pointer; font-weight:700}
+  .edit{background:#fff2; color:var(--accent-2)}
+  .del{background:#fff1; color:#fb7185}
+
+  footer{grid-column:1/-1; margin-top:6px; color:var(--muted); font-size:13px; text-align:center}
+  @media(max-width:940px){
+    .app{grid-template-columns:1fr}
+    .sidebar{order:2}
+    .main{order:1}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>Income & Expense Manager</h1>
+      <div class="sub">12 banks • Single local storage • Export / Import JSON • Transfers</div>
+    </div>
+    <div>
+      <a class="btn" href="#/">Dashboard</a>
+      <a class="btn ghost" href="#/banks">Banks</a>
+      <button class="btn ghost" id="importBtn">Import JSON</button>
+      <button class="btn" id="exportBtn">Export JSON</button>
+      <input type="file" id="fileInput" accept="application/json" style="display:none">
+    </div>
+  </header>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
+        <strong>Accounts (Banks)</strong>
+        <button class="btn ghost" id="addBankBtn" title="Add a new bank">+ Bank</button>
+      </div>
+      <div class="banks" id="banksList" aria-live="polite"></div>
+      <div style="margin-top:10px; display:flex; gap:8px">
+        <button class="btn ghost" id="resetBanks">Reset 12 banks</button>
+        <button class="btn warn" id="clearAll">Clear All Data</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="margin-bottom:10px"><strong>Totals</strong></div>
+      <div class="totals">
+        <div class="tot-box">
+          <div class="big" id="totalIncome">₹0</div>
+          <div class="label">Total Income</div>
+        </div>
+        <div class="tot-box">
+          <div class="big" id="totalExpense">₹0</div>
+          <div class="label">Total Expense</div>
+        </div>
+        <div class="tot-box">
+          <div class="big" id="netBalance">₹0</div>
+          <div class="label">Net</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
+        <strong>Quick Filters</strong>
+        <button class="btn ghost" id="clearFilter">All</button>
+      </div>
+      <div class="small" style="margin-bottom:8px">Search by category / notes</div>
+      <input id="searchInput" placeholder="Search (category or notes)" />
+      <div style="margin-top:8px; display:flex; gap:8px">
+        <input id="fromDate" placeholder="From (DD-MM-YYYY)" />
+        <input id="toDate" placeholder="To (DD-MM-YYYY)" />
+      </div>
+      <div style="margin-top:8px; display:flex; gap:8px;">
+        <button class="btn" id="applyFilter">Apply</button>
+        <button class="btn ghost" id="resetFilter">Reset</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <!-- Dashboard view -->
+    <section id="view-dashboard" class="card view active">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+        <strong>Dashboard</strong>
+        <div class="small" id="dashboard-sub">All transactions</div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 380px; gap:12px">
+        <div>
+          <div class="card" style="margin-bottom:12px">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
+              <strong>Add Transaction</strong>
+              <div class="small">Use DD-MM-YYYY for date</div>
+            </div>
+
+            <form id="txnForm" class="grid" autocomplete="off">
+              <div>
+                <label>Type</label>
+                <div class="type-toggle">
+                  <div class="pill income active" data-type="income" id="typeIncome">Income</div>
+                  <div class="pill expense" data-type="expense" id="typeExpense">Expense</div>
+                  <div class="pill transfer" data-type="transfer" id="typeTransfer">Transfer</div>
+                </div>
+              </div>
+
+              <div id="bankSelectWrap">
+                <label>Bank</label>
+                <select id="bankSelect"></select>
+              </div>
+
+              <div>
+                <label>Date (DD-MM-YYYY)</label>
+                <input id="dateInput" placeholder="DD-MM-YYYY" />
+              </div>
+
+              <div>
+                <label>Amount (₹)</label>
+                <input id="amountInput" type="number" step="0.01" placeholder="0.00" />
+              </div>
+
+              <div id="categoryWrap">
+                <label>Category</label>
+                <input id="categoryInput" placeholder="Salary, Grocery, Rent..." />
+              </div>
+
+              <div>
+                <label>Notes</label>
+                <input id="notesInput" placeholder="Optional note" />
+              </div>
+
+              <!-- transfer specific -->
+              <div id="transferWrap" style="display:none; grid-column: 1 / 4;">
+                <label>Transfer From → To</label>
+                <div style="display:flex; gap:8px">
+                  <select id="fromBank"></select>
+                  <select id="toBank"></select>
+                </div>
+              </div>
+
+              <div style="grid-column:1/4; display:flex; gap:8px; margin-top:8px;">
+                <button class="btn" id="saveTxnBtn" type="submit">Save Transaction</button>
+                <button class="btn ghost" id="resetFormBtn" type="button">Reset</button>
+                <div style="flex:1"></div>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center">
+              <strong>Transactions</strong>
+              <div class="small" id="txnCount">0 transactions</div>
+            </div>
+
+            <div class="table-wrap">
+              <table aria-live="polite">
+                <thead>
+                  <tr>
+                    <th>Date</th><th>Type</th><th>Amount</th><th>Category / Transfer</th><th>Bank</th><th>Notes</th><th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="txnTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="margin-bottom:12px">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px">
+              <strong>Quick Actions</strong>
+              <div class="small">Bank shortcuts</div>
+            </div>
+            <div id="quickBanks" style="display:flex; flex-direction:column; gap:8px"></div>
+          </div>
+
+          <div class="card">
+            <strong>Summary</strong>
+            <div style="margin-top:8px">
+              <div style="display:flex; gap:8px; margin-bottom:8px;">
+                <div style="flex:1">
+                  <div class="small">Total Income</div>
+                  <div id="sumIncome" class="big">₹0</div>
+                </div>
+                <div style="flex:1">
+                  <div class="small">Total Expense</div>
+                  <div id="sumExpense" class="big">₹0</div>
+                </div>
+                <div style="flex:1">
+                  <div class="small">Net</div>
+                  <div id="sumNet" class="big">₹0</div>
+                </div>
+              </div>
+              <div class="small">Tip: Click a bank from the left to view details / perform transfer.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bank detail view -->
+    <section id="view-bank" class="card view">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+        <div>
+          <strong id="bankTitle">Bank Detail</strong>
+          <div class="small" id="bankSub">View transactions</div>
+        </div>
+        <div>
+          <a class="btn ghost" href="#/">Back</a>
+          <button class="btn" id="bankTransferBtn">Transfer</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Type</th><th>Amount</th><th>Category / Transfer</th><th>Other Bank</th><th>Notes</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="bankTxnBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Banks management -->
+    <section id="view-banks" class="card view">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+        <strong>Manage Banks</strong>
+        <div>
+          <button class="btn" id="addBankBtn2">+ Add Bank</button>
+          <button class="btn ghost" id="resetBanks2">Reset to default 12</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Balance</th><th>Actions</th></tr></thead>
+          <tbody id="banksTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Import / Export -->
+    <section id="view-import" class="card view">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+        <strong>Import / Export</strong>
+        <div class="small">Move data between devices</div>
+      </div>
+
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button class="btn" id="exportBtn2">Export JSON</button>
+        <button class="btn ghost" id="importBtn2">Import JSON</button>
+        <input type="file" id="fileInput2" accept="application/json" style="display:none">
+      </div>
+
+      <div style="margin-top:12px" class="small">
+        Import supports older single-bank txns and the newer transfer shape. Imported banks replace current banks; transactions are remapped where possible.
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="small">
+    Built for quick local use — data stored on this device. Use Export / Import to move data between devices.
+  </footer>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'ie_app_v1_data'; // same key
+  const DEFAULT_BANKS = [
+    'Axis Bank', 'State Bank', 'HDFC Bank', 'ICICI Bank', 'Kotak Mahindra',
+    'Punjab National', 'Bank of Baroda', 'Canara Bank', 'Yes Bank', 'IDFC First',
+    'Indian Overseas', 'Union Bank'
+  ];
+
+  // DOM refs
+  const views = {
+    dashboard: document.getElementById('view-dashboard'),
+    bank: document.getElementById('view-bank'),
+    banks: document.getElementById('view-banks'),
+    import: document.getElementById('view-import')
+  };
+  const banksList = document.getElementById('banksList');
+  const bankSelect = document.getElementById('bankSelect');
+  const txnForm = document.getElementById('txnForm');
+  const typeIncome = document.getElementById('typeIncome');
+  const typeExpense = document.getElementById('typeExpense');
+  const typeTransfer = document.getElementById('typeTransfer');
+  const dateInput = document.getElementById('dateInput');
+  const amountInput = document.getElementById('amountInput');
+  const categoryInput = document.getElementById('categoryInput');
+  const notesInput = document.getElementById('notesInput');
+  const saveTxnBtn = document.getElementById('saveTxnBtn');
+  const resetFormBtn = document.getElementById('resetFormBtn');
+  const txnTableBody = document.getElementById('txnTableBody');
+  const txnCount = document.getElementById('txnCount');
+  const totalIncomeEl = document.getElementById('totalIncome');
+  const totalExpenseEl = document.getElementById('totalExpense');
+  const netBalanceEl = document.getElementById('netBalance');
+  const addBankBtn = document.getElementById('addBankBtn');
+  const addBankBtn2 = document.getElementById('addBankBtn2');
+  const resetBanksBtn = document.getElementById('resetBanks');
+  const resetBanksBtn2 = document.getElementById('resetBanks2');
+  const clearAllBtn = document.getElementById('clearAll');
+  const exportBtn = document.getElementById('exportBtn');
+  const exportBtn2 = document.getElementById('exportBtn2');
+  const importBtn = document.getElementById('importBtn');
+  const importBtn2 = document.getElementById('importBtn2');
+  const fileInput = document.getElementById('fileInput');
+  const fileInput2 = document.getElementById('fileInput2');
+  const searchInput = document.getElementById('searchInput');
+  const fromDate = document.getElementById('fromDate');
+  const toDate = document.getElementById('toDate');
+  const applyFilter = document.getElementById('applyFilter');
+  const resetFilter = document.getElementById('resetFilter');
+  const clearFilter = document.getElementById('clearFilter');
+  const categoryWrap = document.getElementById('categoryWrap');
+  const bankSelectWrap = document.getElementById('bankSelectWrap');
+  const transferWrap = document.getElementById('transferWrap');
+  const fromBank = document.getElementById('fromBank');
+  const toBank = document.getElementById('toBank');
+  const bankTitle = document.getElementById('bankTitle');
+  const bankSub = document.getElementById('bankSub');
+  const bankTxnBody = document.getElementById('bankTxnBody');
+  const bankTransferBtn = document.getElementById('bankTransferBtn');
+  const banksTableBody = document.getElementById('banksTableBody');
+  const quickBanks = document.getElementById('quickBanks');
+  const dashboardSub = document.getElementById('dashboard-sub');
+
+  // state
+  let state = {
+    banks: [],   // {id,name}
+    txns: [],    // varied shapes:
+                 // legacy: {id,date,type,amount,category,notes,bankId}
+                 // transfer: {id,date,type:'transfer',amount,fromBankId,toBankId,notes,category?}
+    selectedBankId: null,
+    filter: null
+  };
+
+  // helpers
+  const uid = () => 'id_' + Math.random().toString(36).slice(2,9);
+  function parseDateDMY(str){
+    if(!str) return null;
+    const parts = String(str).split('-').map(s => parseInt(s,10));
+    if(parts.length !== 3) return null;
+    const [d,m,y] = parts;
+    if(!d||!m||!y) return null;
+    return new Date(y, m-1, d);
+  }
+  function formatDateDMY(date){
+    if(!(date instanceof Date)) date = new Date(date);
+    const dd = String(date.getDate()).padStart(2,'0');
+    const mm = String(date.getMonth()+1).padStart(2,'0');
+    const yy = String(date.getFullYear());
+    return dd + '-' + mm + '-' + yy;
+  }
+  function escapeHTML(s){ if(s==null) return ''; return String(s).replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+  function formatNumber(n){
+    const x = Number(n) || 0;
+    const fixed = (Math.abs(x % 1) < 0.000001) ? String(Math.round(x)) : x.toFixed(2);
+    const parts = fixed.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join('.');
+  }
+
+  // storage
+  function load(){
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        if(Array.isArray(parsed.banks) && Array.isArray(parsed.txns)){
+          state.banks = parsed.banks;
+          state.txns = parsed.txns;
+          state.selectedBankId = parsed.selectedBankId || null;
+          state.filter = null;
+          return;
+        }
+      }
+    } catch(e){
+      console.error('load error', e);
+    }
+    // fallback
+    state.banks = DEFAULT_BANKS.map(n => ({id: uid(), name: n}));
+    state.txns = [];
+    state.selectedBankId = null;
+  }
+  function save(){
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        banks: state.banks,
+        txns: state.txns,
+        selectedBankId: state.selectedBankId,
+        savedAt: new Date().toISOString()
+      }));
+    } catch(e){ console.error('save error', e); }
+  }
+
+  // route
+  function router(){
+    const hash = location.hash.replace(/^#/, '') || '/';
+    // route: / , /bank/:id , /banks , /import
+    if(hash === '/' || hash === '') showView('dashboard');
+    else if(hash.startsWith('/bank/')) {
+      const id = hash.split('/')[2];
+      showView('bank', id);
+    } else if(hash === '/banks') showView('banks');
+    else if(hash === '/import') showView('import');
+    else showView('dashboard');
+  }
+
+  function showView(name, param){
+    Object.keys(views).forEach(k => views[k].classList.remove('active'));
+    views[name].classList.add('active');
+    if(name === 'dashboard'){
+      render(); // whole dashboard
+    } else if(name === 'bank') {
+      renderBankDetail(param);
+    } else if(name === 'banks') {
+      renderBanksTable();
+    } else if(name === 'import') {
+      // nothing special
+    }
+  }
+
+  // banks UI
+  function renderBanks(){
+    banksList.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    state.banks.forEach(b => {
+      const el = document.createElement('div');
+      el.className = 'bank' + (state.selectedBankId===b.id ? ' selected':'' );
+      el.dataset.id = b.id;
+      el.innerHTML = `
+        <div class="dot" aria-hidden="true"></div>
+        <div class="meta">
+          <div class="name">${escapeHTML(b.name)}</div>
+          <div class="bal small" data-bank="${b.id}"></div>
+        </div>
+        <div class="actions">
+          <button class="action-btn edit" data-edit="${b.id}" title="Rename bank">✎</button>
+          <button class="action-btn del" data-del="${b.id}" title="Delete bank">🗑</button>
+        </div>
+      `;
+      frag.appendChild(el);
+    });
+    banksList.appendChild(frag);
+
+    state.banks.forEach(b=>{
+      const opt = document.createElement('option'); opt.value = b.id; opt.textContent = b.name;
+      bankSelect.appendChild(opt.cloneNode(true));
+    });
+
+    // fill transfer selects
+    fromBank.innerHTML = ''; toBank.innerHTML = '';
+    state.banks.forEach(b=>{
+      const o1 = document.createElement('option'); o1.value = b.id; o1.textContent = b.name;
+      const o2 = o1.cloneNode(true);
+      fromBank.appendChild(o1);
+      toBank.appendChild(o2);
+    });
+
+    // quickBanks
+    quickBanks.innerHTML = '';
+    state.banks.slice(0,8).forEach(b=>{
+      const btn = document.createElement('button');
+      btn.className = 'btn ghost';
+      btn.textContent = b.name;
+      btn.addEventListener('click', ()=> { location.hash = '#/bank/' + b.id });
+      quickBanks.appendChild(btn);
+    });
+
+    // update per-bank balances
+    updateBankBalances();
+
+    // interactions
+    banksList.querySelectorAll('.bank').forEach(el=>{
+      el.addEventListener('click', (ev)=>{
+        if(ev.target.closest('button')) return;
+        const id = el.dataset.id;
+        // navigate to bank detail
+        location.hash = '#/bank/' + id;
+      });
+    });
+    banksList.querySelectorAll('[data-edit]').forEach(btn=>{
+      btn.addEventListener('click', (e)=>{
+        e.stopPropagation();
+        const id = btn.dataset.edit;
+        const bank = state.banks.find(x=>x.id===id);
+        if(!bank) return;
+        const name = prompt('Rename bank', bank.name);
+        if(name && name.trim()){
+          bank.name = name.trim(); save(); render();
+        }
+      });
+    });
+    banksList.querySelectorAll('[data-del]').forEach(btn=>{
+      btn.addEventListener('click', (e)=>{
+        e.stopPropagation();
+        const id = btn.dataset.del;
+        if(!confirm('Delete this bank? All connected transactions will be kept but bank references will be cleared.')) return;
+        state.banks = state.banks.filter(b=>b.id!==id);
+        // clear references: for legacy bankId and for transfers
+        state.txns.forEach(t=>{
+          if(t.type === 'transfer'){
+            if(t.fromBankId === id) t.fromBankId = null;
+            if(t.toBankId === id) t.toBankId = null;
+          } else {
+            if(t.bankId === id) t.bankId = null;
+          }
+        });
+        save(); render();
+      });
+    });
+  }
+
+  function updateBankBalances(){
+    state.banks.forEach(b=>{
+      const income = state.txns.reduce((s,t)=>{
+        if(t.type === 'income' && t.bankId === b.id) return s + Number(t.amount);
+        if(t.type === 'transfer' && t.toBankId === b.id) return s + Number(t.amount);
+        return s;
+      }, 0);
+      const expense = state.txns.reduce((s,t)=>{
+        if(t.type === 'expense' && t.bankId === b.id) return s + Number(t.amount);
+        if(t.type === 'transfer' && t.fromBankId === b.id) return s + Number(t.amount);
+        return s;
+      }, 0);
+      const bal = income - expense;
+      const el = document.querySelector(`[data-bank="${b.id}"]`);
+      const count = state.txns.reduce((c,t) => {
+        if(t.type === 'transfer') return c + ((t.fromBankId===b.id || t.toBankId===b.id) ? 1 : 0);
+        return c + ((t.bankId===b.id) ? 1 : 0);
+      }, 0);
+      if(el) el.textContent = `₹${formatNumber(bal)} (${count})`;
+    });
+    updateTotals();
+  }
+
+  // transactions render (dashboard)
+  function renderTransactions(){
+    const filter = state.filter || {};
+    let txns = [...state.txns];
+
+    if(filter.q){
+      const q = filter.q.toLowerCase();
+      txns = txns.filter(t => {
+        const txt = (t.category||'') + ' ' + (t.notes||'');
+        if(t.type === 'transfer') {
+          const bankFrom = state.banks.find(b=>b.id===t.fromBankId)?.name || '';
+          const bankTo = state.banks.find(b=>b.id===t.toBankId)?.name || '';
+          return (txt + ' ' + bankFrom + ' ' + bankTo).toLowerCase().includes(q);
+        }
+        return txt.toLowerCase().includes(q);
+      });
+    }
+    if(filter.from){
+      txns = txns.filter(t => {
+        const d = parseDateDMY(t.date);
+        return d && d >= filter.from;
+      });
+    }
+    if(filter.to){
+      txns = txns.filter(t => {
+        const d = parseDateDMY(t.date);
+        return d && d <= filter.to;
+      });
+    }
+
+    // sort newest first
+    txns.sort((a,b)=> (parseDateDMY(b.date)||new Date(0)) - (parseDateDMY(a.date)||new Date(0)) );
+
+    txnTableBody.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    txns.forEach(t=>{
+      const tr = document.createElement('tr');
+      let bankCell = '';
+      let categoryCell = escapeHTML(t.category || '');
+      if(t.type === 'transfer'){
+        const nameFrom = t.fromBankId ? (state.banks.find(b=>b.id===t.fromBankId)?.name || 'Unknown') : 'Unassigned';
+        const nameTo = t.toBankId ? (state.banks.find(b=>b.id===t.toBankId)?.name || 'Unknown') : 'Unassigned';
+        bankCell = escapeHTML(nameFrom + ' → ' + nameTo);
+        categoryCell = 'Transfer';
+      } else {
+        bankCell = escapeHTML(state.banks.find(b=>b.id===t.bankId)?.name || 'Unassigned');
+      }
+      tr.innerHTML = `
+        <td>${escapeHTML(t.date || '')}</td>
+        <td><strong style="color:${t.type==='income' ? '#10b981': (t.type==='expense' ? '#ef4444':'#f59e0b')}">${t.type}</strong></td>
+        <td>₹${formatNumber(t.amount)}</td>
+        <td>${categoryCell}</td>
+        <td>${bankCell}</td>
+        <td class="small">${escapeHTML(t.notes || '')}</td>
+        <td>
+          <div class="actions">
+            <button class="action-btn edit" data-edit="${t.id}">Edit</button>
+            <button class="action-btn del" data-del="${t.id}">Del</button>
+          </div>
+        </td>
+      `;
+      frag.appendChild(tr);
+    });
+    txnTableBody.appendChild(frag);
+
+    txnCount.textContent = txns.length + ' transactions';
+
+    // bind
+    txnTableBody.querySelectorAll('[data-edit]').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        openEditTxn(b.dataset.edit);
+      });
+    });
+    txnTableBody.querySelectorAll('[data-del]').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        if(confirm('Delete this transaction?')) {
+          state.txns = state.txns.filter(t => t.id !== b.dataset.del);
+          save(); render();
+        }
+      });
+    });
+
+    updateTotals();
+    updateBankBalances();
+  }
+
+  function updateTotals(){
+    const totalIncome = state.txns.reduce((s,t)=>{
+      if(t.type === 'income') return s + Number(t.amount);
+      if(t.type === 'transfer' && t.toBankId) return s + Number(t.amount);
+      return s;
+    }, 0);
+    const totalExpense = state.txns.reduce((s,t)=>{
+      if(t.type === 'expense') return s + Number(t.amount);
+      if(t.type === 'transfer' && t.fromBankId) return s + Number(t.amount);
+      return s;
+    }, 0);
+    const net = totalIncome - totalExpense;
+    totalIncomeEl.textContent = '₹' + formatNumber(totalIncome);
+    totalExpenseEl.textContent = '₹' + formatNumber(totalExpense);
+    netBalanceEl.textContent = '₹' + formatNumber(net);
+
+    // also small summary
+    const sumIncome = document.getElementById('sumIncome');
+    const sumExpense = document.getElementById('sumExpense');
+    const sumNet = document.getElementById('sumNet');
+    if(sumIncome) sumIncome.textContent = '₹' + formatNumber(totalIncome);
+    if(sumExpense) sumExpense.textContent = '₹' + formatNumber(totalExpense);
+    if(sumNet) sumNet.textContent = '₹' + formatNumber(net);
+  }
+
+  // form / editing
+  function setType(type){
+    typeIncome.classList.toggle('active', type === 'income');
+    typeExpense.classList.toggle('active', type === 'expense');
+    typeTransfer.classList.toggle('active', type === 'transfer');
+    saveTxnBtn.dataset.type = type;
+    // show/hide fields
+    if(type === 'transfer'){
+      transferWrap.style.display = 'block';
+      bankSelectWrap.style.display = 'none';
+      categoryWrap.style.display = 'none';
+      saveTxnBtn.classList.add('warn');
+    } else {
+      transferWrap.style.display = 'none';
+      bankSelectWrap.style.display = 'block';
+      categoryWrap.style.display = 'block';
+      saveTxnBtn.classList.remove('warn');
+    }
+  }
+
+  function resetForm(){
+    setType('income');
+    bankSelect.value = state.banks[0]?.id || '';
+    fromBank.value = state.banks[0]?.id || '';
+    toBank.value = state.banks[1]?.id || state.banks[0]?.id || '';
+    dateInput.value = formatDateDMY(new Date());
+    amountInput.value = '';
+    categoryInput.value = '';
+    notesInput.value = '';
+    delete saveTxnBtn.dataset.editing;
+    saveTxnBtn.textContent = 'Save Transaction';
+  }
+
+  function validateForm(){
+    const type = saveTxnBtn.dataset.type || 'income';
+    const dateStr = dateInput.value.trim();
+    const dateObj = parseDateDMY(dateStr);
+    if(!dateObj) { alert('Please enter a valid date in DD-MM-YYYY'); return false; }
+    const amt = Number(amountInput.value);
+    if(!amt || isNaN(amt) || amt <= 0) { alert('Please enter a positive amount'); return false; }
+    if(type === 'transfer'){
+      if(!fromBank.value || !toBank.value) { alert('Please select both From and To banks for transfer'); return false; }
+      if(fromBank.value === toBank.value) { alert('From and To banks cannot be the same'); return false; }
+    } else {
+      if(!bankSelect.value) { if(!confirm('No bank selected. Continue with Unassigned?')) return false; }
+    }
+    return true;
+  }
+
+  txnForm.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    if(!validateForm()) return;
+    const type = saveTxnBtn.dataset.type || 'income';
+    const editingId = saveTxnBtn.dataset.editing;
+    if(editingId){
+      const idx = state.txns.findIndex(t=>t.id===editingId);
+      if(idx >= 0){
+        const existing = state.txns[idx];
+        if(existing.type === 'transfer'){
+          state.txns[idx] = {
+            ...existing,
+            date: dateInput.value.trim(),
+            amount: Number(Number(amountInput.value).toFixed(2)),
+            notes: notesInput.value.trim(),
+            category: categoryInput.value.trim(),
+            fromBankId: fromBank.value || null,
+            toBankId: toBank.value || null
+          };
+        } else {
+          state.txns[idx] = {
+            ...existing,
+            date: dateInput.value.trim(),
+            amount: Number(Number(amountInput.value).toFixed(2)),
+            notes: notesInput.value.trim(),
+            category: categoryInput.value.trim(),
+            bankId: bankSelect.value || null,
+            type
+          };
+        }
+      }
+      delete saveTxnBtn.dataset.editing;
+      saveTxnBtn.textContent = 'Save Transaction';
+    } else {
+      let t;
+      if(type === 'transfer'){
+        t = {
+          id: uid(),
+          date: dateInput.value.trim(),
+          type: 'transfer',
+          amount: Number(Number(amountInput.value).toFixed(2)),
+          fromBankId: fromBank.value || null,
+          toBankId: toBank.value || null,
+          notes: notesInput.value.trim()
+        };
+      } else {
+        t = {
+          id: uid(),
+          date: dateInput.value.trim(),
+          type,
+          amount: Number(Number(amountInput.value).toFixed(2)),
+          bankId: bankSelect.value || null,
+          category: categoryInput.value.trim(),
+          notes: notesInput.value.trim()
+        };
+      }
+      state.txns.push(t);
+    }
+    resetForm(); save(); render();
+  });
+
+  // edit open
+  function openEditTxn(id){
+    const t = state.txns.find(x=>x.id===id);
+    if(!t) return;
+    if(t.type === 'transfer'){
+      setType('transfer');
+      fromBank.value = t.fromBankId || '';
+      toBank.value = t.toBankId || '';
+      dateInput.value = t.date || formatDateDMY(new Date());
+      amountInput.value = t.amount;
+      notesInput.value = t.notes || '';
+      categoryInput.value = t.category || '';
+    } else {
+      setType(t.type || 'income');
+      bankSelect.value = t.bankId || '';
+      dateInput.value = t.date || formatDateDMY(new Date());
+      amountInput.value = t.amount;
+      categoryInput.value = t.category || '';
+      notesInput.value = t.notes || '';
+    }
+    saveTxnBtn.textContent = 'Update Transaction';
+    saveTxnBtn.dataset.editing = id;
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+
+  // render banks table
+  function renderBanksTable(){
+    banksTableBody.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    state.banks.forEach(b=>{
+      const income = state.txns.reduce((s,t)=>{
+        if(t.type==='income' && t.bankId===b.id) return s + Number(t.amount);
+        if(t.type==='transfer' && t.toBankId===b.id) return s + Number(t.amount);
+        return s;
+      },0);
+      const expense = state.txns.reduce((s,t)=>{
+        if(t.type==='expense' && t.bankId===b.id) return s + Number(t.amount);
+        if(t.type==='transfer' && t.fromBankId===b.id) return s + Number(t.amount);
+        return s;
+      },0);
+      const bal = income - expense;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${escapeHTML(b.name)}</td><td>₹${formatNumber(bal)}</td><td>
+        <button class="action-btn edit" data-view="${b.id}">View</button>
+        <button class="action-btn edit2" data-rename="${b.id}">Rename</button>
+        <button class="action-btn del" data-del="${b.id}">Delete</button>
+      </td>`;
+      frag.appendChild(tr);
+    });
+    banksTableBody.appendChild(frag);
+    // bind
+    banksTableBody.querySelectorAll('[data-view]').forEach(btn=>{
+      btn.addEventListener('click', ()=> location.hash = '#/bank/' + btn.dataset.view);
+    });
+    banksTableBody.querySelectorAll('[data-rename]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const id = btn.dataset.rename;
+        const bank = state.banks.find(b=>b.id===id);
+        if(!bank) return;
+        const name = prompt('Rename bank', bank.name);
+        if(name && name.trim()){ bank.name = name.trim(); save(); render(); }
+      });
+    });
+    banksTableBody.querySelectorAll('[data-del]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const id = btn.dataset.del;
+        if(!confirm('Delete this bank? Bank references will be cleared from transactions.')) return;
+        state.banks = state.banks.filter(b=>b.id!==id);
+        state.txns.forEach(t=>{
+          if(t.type==='transfer'){
+            if(t.fromBankId===id) t.fromBankId = null;
+            if(t.toBankId===id) t.toBankId = null;
+          } else {
+            if(t.bankId===id) t.bankId = null;
+          }
+        });
+        save(); render();
+      });
+    });
+  }
+
+  // bank detail render
+  function renderBankDetail(id){
+    const bank = state.banks.find(b=>b.id===id);
+    if(!bank){
+      alert('Bank not found'); location.hash = '#/'; return;
+    }
+    bankTitle.textContent = bank.name;
+    bankSub.textContent = 'Transactions for ' + bank.name;
+    bankTxnBody.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    const txns = state.txns.filter(t => {
+      if(t.type === 'transfer') return t.fromBankId === id || t.toBankId === id;
+      return t.bankId === id;
+    }).sort((a,b)=> (parseDateDMY(b.date)||0) - (parseDateDMY(a.date)||0));
+    txns.forEach(t=>{
+      const tr = document.createElement('tr');
+      let category = t.type === 'transfer' ? 'Transfer' : escapeHTML(t.category || '');
+      let otherBank = '';
+      if(t.type === 'transfer'){
+        const other = (t.fromBankId === id) ? (state.banks.find(b=>b.id===t.toBankId)?.name || 'Unassigned') : (state.banks.find(b=>b.id===t.fromBankId)?.name || 'Unassigned');
+        otherBank = escapeHTML(other);
+      } else {
+        otherBank = '-';
+      }
+      tr.innerHTML = `<td>${escapeHTML(t.date)}</td>
+        <td><strong style="color:${t.type==='income' ? '#10b981': (t.type==='expense' ? '#ef4444':'#f59e0b')}">${t.type}</strong></td>
+        <td>₹${formatNumber(t.amount)}</td>
+        <td>${category}</td>
+        <td>${otherBank}</td>
+        <td class="small">${escapeHTML(t.notes||'')}</td>
+        <td>
+          <div class="actions">
+            <button class="action-btn edit" data-edit="${t.id}">Edit</button>
+            <button class="action-btn del" data-del="${t.id}">Del</button>
+          </div>
+        </td>`;
+      frag.appendChild(tr);
+    });
+    bankTxnBody.appendChild(frag);
+
+    bankTxnBody.querySelectorAll('[data-edit]').forEach(b=>{
+      b.addEventListener('click', ()=> openEditTxn(b.dataset.edit));
+    });
+    bankTxnBody.querySelectorAll('[data-del]').forEach(b=>{
+      b.addEventListener('click', ()=> {
+        if(confirm('Delete this transaction?')) {
+          state.txns = state.txns.filter(t=>t.id!==b.dataset.del); save(); render(); showView('bank', id);
+        }
+      });
+    });
+  }
+
+  // main render
+  function render(){
+    // clear selects first
+    bankSelect.innerHTML = '';
+    fromBank.innerHTML = '';
+    toBank.innerHTML = '';
+    // render banks & lists
+    renderBanks();
+
+    // ensure bankSelect default
+    if(!bankSelect.value) bankSelect.value = state.banks[0]?.id || '';
+
+    // txn table
+    renderTransactions();
+
+    // banks table
+    renderBanksTable();
+  }
+
+  // UI handlers
+  typeIncome.addEventListener('click', ()=> setType('income'));
+  typeExpense.addEventListener('click', ()=> setType('expense'));
+  typeTransfer.addEventListener('click', ()=> setType('transfer'));
+  resetFormBtn.addEventListener('click', resetForm);
+
+  addBankBtn.addEventListener('click', ()=> {
+    const name = prompt('New bank name');
+    if(name && name.trim()){ state.banks.push({id: uid(), name: name.trim()}); save(); render(); }
+  });
+  addBankBtn2.addEventListener('click', ()=> {
+    const name = prompt('New bank name');
+    if(name && name.trim()){ state.banks.push({id: uid(), name: name.trim()}); save(); render(); }
+  });
+
+  resetBanksBtn.addEventListener('click', ()=> {
+    if(!confirm('Reset banks to default 12? This will remove custom banks but keep transactions (they will be Unassigned if their bank is removed).')) return;
+    state.banks = DEFAULT_BANKS.map(n => ({id: uid(), name: n}));
+    // remap txns bank ids if missing
+    const bankIds = new Set(state.banks.map(b=>b.id));
+    state.txns.forEach(t => {
+      if(t.type === 'transfer'){
+        if(t.fromBankId && !bankIds.has(t.fromBankId)) t.fromBankId = null;
+        if(t.toBankId && !bankIds.has(t.toBankId)) t.toBankId = null;
+      } else {
+        if(t.bankId && !bankIds.has(t.bankId)) t.bankId = null;
+      }
+    });
+    save(); render();
+  });
+  resetBanksBtn2.addEventListener('click', ()=> resetBanksBtn.click());
+
+  clearAllBtn.addEventListener('click', ()=> {
+    if(!confirm('Clear all stored data (banks + transactions)? This cannot be undone.')) return;
+    localStorage.removeItem(STORAGE_KEY); load(); render();
+  });
+
+  // export / import
+  function doExport(){
+    const data = { banks: state.banks, txns: state.txns, savedAt: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'income-expense-data.json';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+  exportBtn.addEventListener('click', doExport);
+  exportBtn2.addEventListener('click', doExport);
+
+  importBtn.addEventListener('click', ()=> fileInput.click());
+  importBtn2.addEventListener('click', ()=> fileInput2.click());
+
+  async function handleImportFile(f){
+    if(!f) return;
+    try {
+      const txt = await f.text();
+      const parsed = JSON.parse(txt);
+      if(!Array.isArray(parsed.banks) || !Array.isArray(parsed.txns)){
+        alert('Invalid file format');
+        return;
+      }
+      if(!confirm('Importing will replace current banks and transactions. Continue?')) return;
+      // Create new banks list (preserve ids if present)
+      state.banks = parsed.banks.map(b => ({ id: b.id || uid(), name: b.name || ('Bank ' + uid()) }));
+      // create a set to test bank id presence
+      const bankIds = new Set(state.banks.map(b=>b.id));
+      // Normalize txns: accept legacy and transfer shapes
+      state.txns = parsed.txns.map(t => {
+        // If it's clearly a transfer
+        if(t.type === 'transfer' || (t.fromBankId || t.toBankId)){
+          return {
+            id: t.id || uid(),
+            date: t.date || formatDateDMY(new Date()),
+            type: 'transfer',
+            amount: Number(t.amount) || 0,
+            fromBankId: bankIds.has(t.fromBankId) ? t.fromBankId : null,
+            toBankId: bankIds.has(t.toBankId) ? t.toBankId : null,
+            notes: t.notes || '',
+            category: t.category || ''
+          };
+        } else {
+          // legacy income/expense
+          return {
+            id: t.id || uid(),
+            date: t.date || formatDateDMY(new Date()),
+            type: t.type === 'expense' ? 'expense' : 'income',
+            amount: Number(t.amount) || 0,
+            bankId: bankIds.has(t.bankId) ? t.bankId : null,
+            category: t.category || '',
+            notes: t.notes || ''
+          };
+        }
+      });
+      state.selectedBankId = null;
+      save(); render();
+      alert('Imported successfully');
+    } catch(err){
+      console.error(err); alert('Error importing file');
+    }
+  }
+
+  fileInput.addEventListener('change', async (ev) => {
+    const f = ev.target.files[0]; await handleImportFile(f); fileInput.value = '';
+  });
+  fileInput2.addEventListener('change', async (ev) => {
+    const f = ev.target.files[0]; await handleImportFile(f); fileInput2.value = '';
+  });
+
+  // search / filter
+  applyFilter.addEventListener('click', ()=>{
+    const q = searchInput.value.trim();
+    const fd = fromDate.value.trim();
+    const td = toDate.value.trim();
+    const f = {};
+    if(q) f.q = q;
+    if(fd){ const d = parseDateDMY(fd); if(d) f.from = d; }
+    if(td){ const d = parseDateDMY(td); if(d) f.to = d; }
+    state.filter = f;
+    renderTransactions();
+  });
+  resetFilter.addEventListener('click', ()=>{
+    state.filter = null;
+    searchInput.value=''; fromDate.value=''; toDate.value='';
+    renderTransactions();
+  });
+  clearFilter.addEventListener('click', ()=> { state.filter = null; render(); });
+
+  // bank transfer quick action from detail
+  bankTransferBtn.addEventListener('click', ()=>{
+    // open form prefilled with fromBank
+    const hash = location.hash || '#/';
+    if(!hash.startsWith('#/bank/')) return;
+    const id = hash.split('/')[2];
+    location.hash = '#/';
+    setTimeout(()=> {
+      setType('transfer');
+      fromBank.value = id;
+      // choose any other bank as target if available
+      const other = state.banks.find(b=>b.id !== id);
+      toBank.value = other ? other.id : '';
+      // focus amount
+      amountInput.focus();
+    }, 150);
+  });
+
+  // route listener
+  window.addEventListener('hashchange', router);
+
+  // initial load & render
+  load();
+  if(!state.banks || state.banks.length === 0) state.banks = DEFAULT_BANKS.map(n => ({id: uid(), name: n}));
+  resetForm();
+  router(); // this calls render as needed
+
+  // expose render for manual use
+  window.ieApp = { state, save, render };
+
+})();
+</script>
+</body>
+</html>
